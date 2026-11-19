@@ -92,4 +92,5 @@
 
 **Sprint 2:**
 - [ ] Vídeo de sprint review
+- [ ] Aumentar a quantidade e dificuldade nos níveis
 - [ ] Testes unitários e de integração da sprint 2
