@@ -1,8 +1,9 @@
 import os
 
-# Antes de importar o app: banco SQLite em memória, sem tocar no banco de desenvolvimento.
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", "chave-de-teste")
+
+from collections import deque
 
 import pytest
 from sqlalchemy import create_engine
@@ -13,10 +14,10 @@ from app.models import tentativa_model, user_model  # noqa: F401  (registram as 
 from app.models.user_model import User
 from app.schemas.game_schema import ProgressoCreate
 from app.services import progresso_service
+from app.services.fase_service import DELTAS, FASES, mover
 from app.services.progresso_service import FaseBloqueada, FaseNaoEncontrada
 
 SOLUCAO_FASE_1 = ["direita"] * 3 + ["baixo"] * 3
-# fase 2: desce até a linha 3, atravessa e desce até o destino
 SOLUCAO_FASE_2 = ["baixo"] * 3 + ["direita"] * 4 + ["baixo"]
 
 
@@ -43,9 +44,29 @@ def enviar(db, usuario, fase_id, movimentos, tempo=10):
     )
 
 
+def solucao_minima(fase):
+    """Menor sequência de movimentos até o destino: busca em largura sobre as regras reais do mover."""
+    anterior = {fase.inicio: None}
+    fila = deque([fase.inicio])
+    while fila:
+        atual = fila.popleft()
+        if atual == fase.destino:
+            break
+        for direcao in DELTAS:
+            nova = mover(fase, atual, direcao)
+            if nova not in anterior:
+                anterior[nova] = (atual, direcao)
+                fila.append(nova)
+    caminho, posicao = [], fase.destino
+    while anterior[posicao] is not None:
+        posicao, direcao = anterior[posicao]
+        caminho.append(direcao)
+    return caminho[::-1]
+
+
 def test_primeira_fase_liberada_e_demais_bloqueadas(db, usuario):
     fases = progresso_service.listar_fases_do_usuario(db, usuario.id)
-    assert [f.liberada for f in fases] == [True, False, False]
+    assert [f.liberada for f in fases] == [True] + [False] * (len(FASES) - 1)
     assert not any(f.concluida for f in fases)
 
 
@@ -83,25 +104,23 @@ def test_fase_inexistente(db, usuario):
 
 
 def test_cliente_nao_consegue_forcar_conclusao(db, usuario):
-    # ir apenas para a direita não chega ao destino, qualquer que seja o que o cliente alegue
     assert not enviar(db, usuario, 1, ["direita"] * 10).concluida
 
 
 def test_stats_batem_com_o_progresso_salvo(db, usuario):  # CT18
-    enviar(db, usuario, 1, ["direita"], tempo=5)      # falha
-    enviar(db, usuario, 1, SOLUCAO_FASE_1, tempo=20)  # sucesso
-    enviar(db, usuario, 2, SOLUCAO_FASE_2, tempo=30)  # sucesso
+    enviar(db, usuario, 1, ["direita"], tempo=5)      
+    enviar(db, usuario, 1, SOLUCAO_FASE_1, tempo=20)  
+    enviar(db, usuario, 2, SOLUCAO_FASE_2, tempo=30)  
 
     s = progresso_service.calcular_stats(db, usuario.id)
     assert s.fases_concluidas == 2
-    assert s.total_fases == 3
+    assert s.total_fases == len(FASES)
     assert s.total_tentativas == 3
     assert s.tempo_total_segundos == 55
     assert [(f.fase_id, f.tentativas, f.concluida, f.tempo_segundos) for f in s.por_fase] == [
         (1, 2, True, 25),
         (2, 1, True, 30),
-        (3, 0, False, 0),
-    ]
+    ] + [(f.id, 0, False, 0) for f in FASES[2:]]
 
 
 def test_stats_de_um_usuario_nao_incluem_o_de_outro(db, usuario):
@@ -116,8 +135,8 @@ def test_stats_de_um_usuario_nao_incluem_o_de_outro(db, usuario):
 
 
 def test_historico_vem_do_mais_recente_para_o_mais_antigo(db, usuario):  # CT19
-    enviar(db, usuario, 1, ["direita"], tempo=5)      # falha
-    enviar(db, usuario, 1, SOLUCAO_FASE_1, tempo=20)  # sucesso
+    enviar(db, usuario, 1, ["direita"], tempo=5)      
+    enviar(db, usuario, 1, SOLUCAO_FASE_1, tempo=20)
 
     h = progresso_service.listar_historico(db, usuario.id)
     assert [(t.fase_id, t.concluida, t.tempo_segundos) for t in h] == [(1, True, 20), (1, False, 5)]
@@ -140,3 +159,19 @@ def test_historico_de_um_usuario_nao_inclui_o_de_outro(db, usuario):
     enviar(db, outro, 1, SOLUCAO_FASE_1)
 
     assert progresso_service.listar_historico(db, usuario.id) == []
+
+
+def test_todas_as_fases_podem_ser_concluidas_em_sequencia(db, usuario):
+    for fase in FASES:
+        r = enviar(db, usuario, fase.id, solucao_minima(fase))
+        assert r.concluida, f"fase {fase.id} não concluiu"
+
+    s = progresso_service.calcular_stats(db, usuario.id)
+    assert s.fases_concluidas == s.total_fases == len(FASES)
+
+
+def test_listagem_expoe_espinhos_e_portais(db, usuario):
+    fases = {f.id: f for f in progresso_service.listar_fases_do_usuario(db, usuario.id)}
+    assert fases[1].armadilhas == [] and fases[1].portais == []
+    assert fases[4].armadilhas and not fases[4].portais 
+    assert len(fases[5].portais) == 1 and len(fases[5].portais[0]) == 2

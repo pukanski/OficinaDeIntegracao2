@@ -22,6 +22,8 @@ class FaseOut(BaseModel):
     inicio: Posicao
     destino: Posicao
     obstaculos: list[Posicao]
+    armadilhas: list[Posicao] = Field(default_factory=list)
+    portais: list[tuple[Posicao, Posicao]] = Field(default_factory=list)
     concluida: bool
     liberada: bool
     tentativas: int

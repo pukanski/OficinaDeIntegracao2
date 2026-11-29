@@ -1,4 +1,3 @@
-// Mesmas regras do backend (app/services/fase_service.py). O servidor revalida tudo.
 const DELTAS = {
   cima: [0, -1],
   baixo: [0, 1],
@@ -6,14 +5,26 @@ const DELTAS = {
   direita: [1, 0],
 };
 
-// Retorna a nova posição, ou a mesma se o movimento for inválido (fora do grid ou obstáculo).
+const mesma = (a, b) => a.x === b.x && a.y === b.y;
+
+function destinoDaCelula(fase, alvo) {
+  if ((fase.armadilhas ?? []).some((a) => mesma(a, alvo))) return { ...fase.inicio };
+  for (const [pontaA, pontaB] of fase.portais ?? []) {
+    if (mesma(alvo, pontaA)) return { ...pontaB };
+    if (mesma(alvo, pontaB)) return { ...pontaA };
+  }
+  return alvo;
+}
+
 export function mover(fase, posicao, direcao) {
   const [dx, dy] = DELTAS[direcao];
-  const x = posicao.x + dx;
-  const y = posicao.y + dy;
-  const dentro = x >= 0 && x < fase.largura && y >= 0 && y < fase.altura;
-  const bloqueado = fase.obstaculos.some((o) => o.x === x && o.y === y);
-  return dentro && !bloqueado ? { x, y } : posicao;
+  const alvo = { x: posicao.x + dx, y: posicao.y + dy };
+  const dentro = alvo.x >= 0 && alvo.x < fase.largura && alvo.y >= 0 && alvo.y < fase.altura;
+  const bloqueado = fase.obstaculos.some((o) => mesma(o, alvo));
+  if (!dentro || bloqueado) return posicao;
+
+  const nova = destinoDaCelula(fase, alvo);
+  return mesma(nova, posicao) ? posicao : nova;
 }
 
 export const chegou = (fase, posicao) =>

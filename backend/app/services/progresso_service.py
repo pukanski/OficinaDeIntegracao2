@@ -57,6 +57,8 @@ def listar_fases_do_usuario(db: Session, usuario_id: int) -> list[FaseOut]:
             inicio=f.inicio,
             destino=f.destino,
             obstaculos=list(f.obstaculos),
+            armadilhas=list(f.armadilhas),
+            portais=list(f.portais),
             concluida=f.id in concluidas,
             liberada=_liberada(f, concluidas),
             tentativas=tentativas.get(f.id, 0),
