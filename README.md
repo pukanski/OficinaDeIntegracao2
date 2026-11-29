@@ -1,3 +1,7 @@
+# Apresentação Sprint 2
+
+**Apresentação:** https://drive.google.com/file/d/1HBJIGo9zEtwK9zRvyckOFAE0u1QbxUac/view?usp=sharing
+
 # Planejamento do Projeto
 
 **Proposta escolhida:** Ferramenta visual para programação de um pequeno personagem que permita andar pela tela usando comandos básicos (frente, trás, direita, esquerda). O controle pode ser feito com botões na tela ou setas do teclado
@@ -91,6 +95,6 @@
 - [x] Logout
 
 **Sprint 2:**
-- [ ] Vídeo de sprint review
-- [ ] Aumentar a quantidade e dificuldade nos níveis
-- [ ] Testes unitários e de integração da sprint 2
+- [x] Vídeo de sprint review
+- [x] Aumentar a quantidade e dificuldade nos níveis
+- [x] Testes unitários e de integração da sprint 2
